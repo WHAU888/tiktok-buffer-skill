@@ -25,6 +25,7 @@ import json
 import mimetypes
 import os
 import secrets
+import stat
 import sys
 import time
 import urllib.error
@@ -54,8 +55,24 @@ def load_config() -> dict:
     return json.loads(STORAGE_FILE.read_text())
 
 
+def make_config_dir() -> None:
+    CONFIG_DIR.mkdir(mode=stat.S_IRWXU, parents=True, exist_ok=True)
+    try:
+        os.chmod(CONFIG_DIR, stat.S_IRWXU)  # owner only (0700); also tighten a folder made by an older version
+    except OSError:
+        pass
+
+
+def write_private(path: Path, text: str) -> None:
+    """Write a secret file that is private (0600) from the moment it exists."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.chmod(path, 0o600)  # an existing file keeps its old mode with O_CREAT, so set it too
+
+
 def save_config(cfg: dict) -> None:
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    make_config_dir()
     STORAGE_FILE.write_text(json.dumps(cfg, indent=2) + "\n")
 
 
@@ -305,10 +322,8 @@ def cmd_setup(_a) -> None:
     if not (account_id and bucket and access and secret):
         sys.exit("error: account ID, bucket and both keys are required")
 
-    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-    kf = key_file(name)
-    kf.write_text(json.dumps({"access_key_id": access, "secret_access_key": secret}))
-    os.chmod(kf, 0o600)
+    make_config_dir()
+    write_private(key_file(name), json.dumps({"access_key_id": access, "secret_access_key": secret}))
     cfg.setdefault("locations", {})[name] = loc
     if not cfg.get("default") or len(cfg["locations"]) == 1:
         cfg["default"] = name

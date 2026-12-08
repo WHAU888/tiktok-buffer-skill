@@ -299,6 +299,8 @@ def edit_post(inp: dict) -> dict:
 
 def media_reachable(url: str) -> str | None:
     """Return an error string if the media link doesn't open, else None."""
+    if not url.lower().startswith("https://"):
+        return "not an https:// link"  # never let urlopen follow file:// or other schemes
     req = urllib.request.Request(url, headers={"Range": "bytes=0-0", "User-Agent": "tiktok-buffer-skill"})
     try:
         with urllib.request.urlopen(req, timeout=30) as resp:
